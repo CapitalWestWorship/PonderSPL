@@ -17,5 +17,6 @@
 - (BOOL)getAlwaysOnTop;
 - (void)showHUD;
 - (void)saveWindowState;
+- (void)pushThresholds:(NSDictionary *)thresholds;
 
 @end

@@ -100,8 +100,8 @@ static std::string appVersion() {
 
     if (logFormat == "txt") {
         // Smaart-style Tab-Delimited format with Acoustic Metadata Header
-        logFile << "[Ponder SPL Acoustic Log File]\n"
-                << "Application:\tPonder SPL v" << appVersion() << " (macOS Universal)\n"
+        logFile << "[PonderSPL Acoustic Log File]\n"
+                << "Application:\tPonderSPL v" << appVersion() << " (macOS Universal)\n"
                 << "Session:\t" << eventName << "\n"
                 << "Start_Time:\t" << timeBuf << "\n"
                 << "Interval_ms:\t" << intervalMs << "\n"
@@ -129,7 +129,7 @@ static std::string appVersion() {
 
     // Prevent Mac sleep if requested
     if (preventSleepDuringLogging) {
-        CFStringRef reason = CFSTR("Ponder SPL Active Sound Pressure Logging");
+        CFStringRef reason = CFSTR("PonderSPL Active Sound Pressure Logging");
         IOReturn ret = IOPMAssertionCreateWithName(kIOPMAssertionTypePreventUserIdleSystemSleep,
                                                   kIOPMAssertionLevelOn,
                                                   reason,

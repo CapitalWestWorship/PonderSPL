@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-	<string>Ponder SPL</string>
+	<string>PonderSPL</string>
 	<key>CFBundleExecutable</key>
 	<string>PonderSPL</string>
 	<key>CFBundleIconFile</key>
@@ -15,18 +15,18 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>Ponder SPL</string>
+	<string>PonderSPL</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>2.1.1</string>
+	<string>2.2.0</string>
 	<key>CFBundleVersion</key>
-	<string>4</string>
+	<string>5</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>12.0</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Ponder SPL requires access to your microphone and audio input interfaces to perform calibrated Sound Pressure Level (SPL) measurements.</string>
+	<string>PonderSPL requires access to your microphone and audio input interfaces to perform calibrated Sound Pressure Level (SPL) measurements.</string>
 </dict>
 </plist>

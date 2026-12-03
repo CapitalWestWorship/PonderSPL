@@ -1,5 +1,5 @@
 // ==========================================================================
-// Ponder SPL v2.1 - Customizable Tile Grid + Real-Time DSP Bridge
+// PonderSPL - Main Window (tile grid lives in tiles.js)
 // ==========================================================================
 
 // ---- NATIVE BRIDGE ----
@@ -14,59 +14,19 @@ function postNative(action, payload = {}) {
 // ---- GLOBAL STATE ----
 const state = {
   offset: 100.0,
-  thresholds: {
-    splLow:   60.0,
-    splWarn:  85.0,
-    splAlert: 95.0,
-    caLow:    4.0,
-    caWarn:   12.0,
-    caAlert:  18.0
-  },
-  history: [],          // { las, lcs, ca, time }
-  rtaBands: new Array(31).fill(30),
   schedules: [],
-  tiles: [],            // active tile objects
   isCalLoaded: false,
   isCalEnabled: true,
   calFileName: '',
   calPoints: []
 };
 
-// ---- RTA LABELS ----
-const RTA_LABELS = [
-  '20','25','31.5','40','50','63','80','100','125','160',
-  '200','250','315','400','500','630','800','1k','1.25k','1.6k',
-  '2k','2.5k','3.15k','4k','5k','6.3k','8k','10k','12.5k','16k','20k'
-];
-
-// ---- COLOR HELPERS ----
-function getSPLColorClass(val) {
-  if (val < state.thresholds.splLow)   return 'color-gray';
-  if (val < state.thresholds.splWarn)  return 'color-green';
-  if (val < state.thresholds.splAlert) return 'color-yellow';
-  return 'color-red';
-}
-function getCAColorClass(val) {
-  if (val < state.thresholds.caLow)   return 'color-gray';
-  if (val < state.thresholds.caWarn)  return 'color-green';
-  if (val < state.thresholds.caAlert) return 'color-yellow';
-  return 'color-red';
-}
+// Color thresholds live in the shared tile module (tiles.js) so the HUD uses the same rules.
+const thresholds = PonderTiles.thresholds;
 
 // ============================================================
-//  TILE SYSTEM
+//  TILE GRID  (shared implementation in tiles.js)
 // ============================================================
-
-const TILE_TYPES = [
-  { key: 'dBA',     label: 'A-Weighted (dBA)' },
-  { key: 'dBC',     label: 'C-Weighted (dBC)' },
-  { key: 'dBZ',     label: 'Z-Weighted (dBZ)' },
-  { key: 'CA',      label: 'C \u2212 A  Sub-Bass Balance' },
-  { key: 'Leq',     label: 'Leq (A-Weighted Leq)' },
-  { key: 'History', label: 'SPL History Over Time' },
-  { key: 'RTA',     label: '1/3-Oct RTA Spectrum' }
-];
-
 const DEFAULT_TILES = [
   { type: 'dBA', window: 'slow' },
   { type: 'dBC', window: 'slow' },
@@ -74,462 +34,28 @@ const DEFAULT_TILES = [
   { type: 'RTA' }
 ];
 
-// Reusing HUD tile time-setting options and logic
-function getWindowsForMetric(m) {
-  if (m === 'CA') {
-    return [
-      { id: 'slow', label: 'Slow (Lcs - Las)' },
-      { id: 'fast', label: 'Fast (Lcf - Laf)' },
-      { id: '10s',  label: '10 sec (Leq 10s Delta)' },
-      { id: '1m',   label: 'Leq 1m Delta' },
-      { id: '5m',   label: 'Leq 5m Delta' },
-      { id: '15m',  label: 'Leq 15m Delta' }
-    ];
-  }
-  if (m === 'LCpk') {
-    return [{ id: 'inst', label: 'Instant Peak' }];
-  }
-  return [
-    { id: 'slow',  label: 'Slow (1000ms)' },
-    { id: 'fast',  label: 'Fast (125ms)' },
-    { id: '1s',    label: 'Leq 1s' },
-    { id: '5s',    label: 'Leq 5s' },
-    { id: '10s',   label: 'Leq 10s' },
-    { id: '30s',   label: 'Leq 30s' },
-    { id: '1m',    label: 'Leq 1 min' },
-    { id: '5m',    label: 'Leq 5 min' },
-    { id: '10m',   label: 'Leq 10 min' },
-    { id: '15m',   label: 'Leq 15 min' },
-    { id: 'total', label: 'Leq Cumulative' }
-  ];
-}
-
-function hasWindowSetting(type) {
-  return ['dBA', 'dBC', 'dBZ', 'CA', 'Leq'].includes(type);
-}
-
-function buildWindowSelectHTML(type, currentWindow) {
-  const metricKey = (type === 'CA') ? 'CA' : (type === 'dBC' ? 'LC' : (type === 'dBZ' ? 'LZ' : 'LA'));
-  const wins = getWindowsForMetric(metricKey);
-  const activeWin = currentWindow || (type === 'Leq' ? '1m' : 'slow');
-  return wins.map(w =>
-    `<option value="${w.id}"${w.id === activeWin ? ' selected' : ''}>${w.label}</option>`
-  ).join('');
-}
-
-function formatWindowLabel(win) {
-  if (!win || win === 'slow') return 'SLOW';
-  if (win === 'fast') return 'FAST';
-  if (win === 'total') return 'TOTAL';
-  return win.toUpperCase();
-}
-
 function loadTileLayout() {
   try {
     const saved = JSON.parse(localStorage.getItem('ponderTileLayout'));
     if (Array.isArray(saved) && saved.length > 0) return saved;
   } catch (e) {}
-  return DEFAULT_TILES.map(t => ({ ...t }));
+  return DEFAULT_TILES;
 }
 
-function saveTileLayout() {
-  const toSave = state.tiles.map(t => {
-    const o = { type: t.type, window: t.window };
-    if (t.type === 'Leq') o.leqWindow = t.window;
-    return o;
-  });
-  localStorage.setItem('ponderTileLayout', JSON.stringify(toSave));
-}
-
-function makeTile(cfg) {
-  return {
-    type: cfg.type || 'dBA',
-    window: cfg.window || cfg.leqWindow || (cfg.type === 'Leq' ? '1m' : 'slow'),
-    max: -Infinity,
-    min:  Infinity,
-    lastVal: 0,
-    id: 'tile_' + Math.random().toString(36).slice(2, 9)
-  };
-}
-
-// Initialize tiles from storage or defaults
-state.tiles = loadTileLayout().map(makeTile);
-
-// ---- HTML BUILDERS ----
-function buildTypeSelectHTML(currentType) {
-  return TILE_TYPES.map(tt =>
-    `<option value="${tt.key}"${tt.key === currentType ? ' selected' : ''}>${tt.label}</option>`
-  ).join('');
-}
-
-function buildTileBodyHTML(tile) {
-  const id = tile.id;
-  switch (tile.type) {
-    case 'dBA':
-    case 'dBC':
-    case 'dBZ':
-    case 'Leq': {
-      const unit = tile.type === 'dBA' ? 'dBA' : tile.type === 'dBC' ? 'dBC' : (tile.type === 'dBZ' ? 'dBZ' : 'dBA');
-      return `
-        <div class="tile-number color-gray" data-num="${id}">--.-</div>
-        <div class="tile-unit-label">${unit}</div>
-        <div class="tile-bar-track"><div class="tile-bar-fill" data-bar="${id}"></div></div>
-        <div class="tile-stats-row">
-          <div class="tile-stat">
-            <span class="tile-stat-lbl">MAX</span>
-            <span class="tile-stat-val" data-max="${id}">--.-</span>
-          </div>
-          <div class="tile-stat">
-            <span class="tile-stat-lbl">MIN</span>
-            <span class="tile-stat-val" data-min="${id}">--.-</span>
-          </div>
-          <div class="tile-stat">
-            <span class="tile-stat-lbl">TIME</span>
-            <span class="tile-stat-val" data-time="${id}">${formatWindowLabel(tile.window)}</span>
-          </div>
-        </div>`;
-    }
-    case 'CA': {
-      return `
-        <div class="tile-ca-number color-gray" data-num="${id}">--.-</div>
-        <div class="tile-unit-label" style="color:var(--accent-cyan)">C \u2212 A &nbsp;dB delta</div>
-        <div class="tile-ca-balance-wrap">
-          <div class="tile-ca-balance-track">
-            <div class="tile-ca-indicator" data-ca-ind="${id}"></div>
-          </div>
-          <div class="tile-ca-zone-labels">
-            <span>LEAN &lt;4</span>
-            <span>BALANCED 4\u201312</span>
-            <span>HEAVY 12\u201318</span>
-            <span>EXCESS &gt;18</span>
-          </div>
-        </div>
-        <div class="tile-ca-desc" data-ca-desc="${id}">Awaiting audio\u2026</div>`;
-    }
-    case 'History': {
-      return `<div class="tile-canvas-wrap">
-        <canvas data-tile-canvas="${id}" data-canvas-type="history"></canvas>
-      </div>`;
-    }
-    case 'RTA': {
-      return `<div class="tile-canvas-wrap">
-        <canvas data-tile-canvas="${id}" data-canvas-type="rta"></canvas>
-      </div>`;
-    }
-    default:
-      return '';
+const addTileBtn = document.getElementById('btnAddTile');
+const grid = PonderTiles.createGrid({
+  container: document.getElementById('tileGrid'),
+  initialTiles: loadTileLayout(),
+  maxTiles: 6,
+  gridClass: n => 'tile-grid cols-' + Math.min(6, Math.max(1, n)),
+  onLayoutChange: layout => {
+    try { localStorage.setItem('ponderTileLayout', JSON.stringify(layout)); } catch (e) {}
   }
-}
-
-function createTileElement(tile) {
-  const card = document.createElement('div');
-  card.className = 'tile-card';
-  card.dataset.tileId = tile.id;
-  const showWin = hasWindowSetting(tile.type);
-  card.innerHTML = `
-    <div class="tile-header">
-      <select class="tile-type-select" data-type-sel="${tile.id}">
-        ${buildTypeSelectHTML(tile.type)}
-      </select>
-      ${showWin ? `<select class="tile-window-select" data-win-sel="${tile.id}">${buildWindowSelectHTML(tile.type, tile.window)}</select>` : ''}
-      <button class="tile-remove-btn" data-remove="${tile.id}" title="Remove tile">\u00d7</button>
-    </div>
-    <div class="tile-body" data-body="${tile.id}">${buildTileBodyHTML(tile)}</div>
-  `;
-  return card;
-}
-
-function renderTileGrid() {
-  const grid = document.getElementById('tileGrid');
-  const addBtn = document.getElementById('btnAddTile');
-  grid.innerHTML = '';
-
-  const count = state.tiles.length;
-  grid.className = 'tile-grid cols-' + Math.min(6, Math.max(1, count));
-
-  state.tiles.forEach(tile => {
-    grid.appendChild(createTileElement(tile));
-  });
-
-  // Show/hide add button
-  addBtn.style.display = count >= 6 ? 'none' : 'block';
-
-  // Hide remove btn when only 1 tile
-  updateRemoveBtns();
-
-  // Bind type select changes
-  grid.querySelectorAll('[data-type-sel]').forEach(sel => {
-    sel.addEventListener('change', e => {
-      const id = e.target.dataset.typeSel;
-      const tile = state.tiles.find(t => t.id === id);
-      if (!tile) return;
-      tile.type = e.target.value;
-      tile.max = -Infinity;
-      tile.min = Infinity;
-      if (tile.type === 'CA') {
-        if (!['slow', 'fast', '10s', '1m', '5m', '15m'].includes(tile.window)) {
-          tile.window = 'slow';
-        }
-      } else if (tile.type === 'Leq') {
-        if (!tile.window || tile.window === 'slow' || tile.window === 'fast') {
-          tile.window = '1m';
-        }
-      } else if (hasWindowSetting(tile.type)) {
-        if (!tile.window) tile.window = 'slow';
-      }
-      saveTileLayout();
-      renderTileGrid();
-    });
-  });
-
-  // Bind window select changes
-  grid.querySelectorAll('[data-win-sel]').forEach(sel => {
-    sel.addEventListener('change', e => {
-      const id = e.target.dataset.winSel;
-      const tile = state.tiles.find(t => t.id === id);
-      if (!tile) return;
-      tile.window = e.target.value;
-      tile.max = -Infinity;
-      tile.min = Infinity;
-      const timeEl = document.querySelector(`[data-time="${id}"]`);
-      if (timeEl) timeEl.textContent = formatWindowLabel(tile.window);
-      saveTileLayout();
-    });
-  });
-
-  // Bind remove buttons
-  grid.querySelectorAll('[data-remove]').forEach(btn => {
-    btn.addEventListener('click', e => {
-      const id = e.currentTarget.dataset.remove;
-      state.tiles = state.tiles.filter(t => t.id !== id);
-      saveTileLayout();
-      renderTileGrid();
-    });
-  });
-}
-
-function updateRemoveBtns() {
-  const btns = document.querySelectorAll('[data-remove]');
-  btns.forEach(btn => {
-    btn.style.visibility = state.tiles.length <= 1 ? 'hidden' : 'visible';
-  });
-}
-
-// Add tile button
-document.getElementById('btnAddTile').addEventListener('click', () => {
-  if (state.tiles.length >= 6) return;
-  state.tiles.push(makeTile({ type: 'dBA', window: 'slow' }));
-  saveTileLayout();
-  renderTileGrid();
 });
-
-// Initial render
-renderTileGrid();
-
-// ---- LIVE METRICS UPDATE ----
-function updateTiles(m) {
-  state.tiles.forEach(tile => {
-    // Determine value using the same logic as HUD
-    let val = null;
-    const win = tile.window || (tile.type === 'Leq' ? '1m' : 'slow');
-
-    if (tile.type === 'CA') {
-      if (win === 'fast') val = m.CminusA_Fast;
-      else if (win === '10s') val = m.CminusA_10s;
-      else if (win === '1m') val = m.CminusA_1m;
-      else if (win === '5m') val = m.CminusA_5m;
-      else if (win === '15m') val = m.CminusA_15m;
-      else val = m.CminusA; // slow
-    } else if (tile.type === 'dBA' || tile.type === 'dBC' || tile.type === 'dBZ' || tile.type === 'Leq') {
-      const prefix = (tile.type === 'dBC') ? 'LC' : ((tile.type === 'dBZ') ? 'LZ' : 'LA');
-      if (win === 'slow') val = m[`${prefix}S`];
-      else if (win === 'fast') val = m[`${prefix}F`];
-      else {
-        const prop = `${prefix}eq_${win}`;
-        val = m[prop] !== undefined ? m[prop] : m[`${prefix}S`];
-      }
-    }
-    // History / RTA: handled in render loop via canvas
-
-    if (val === null || val === undefined) return;
-    tile.lastVal = val;
-
-    if (tile.type === 'CA') {
-      // C-A tile
-      const numEl  = document.querySelector(`[data-num="${tile.id}"]`);
-      const indEl  = document.querySelector(`[data-ca-ind="${tile.id}"]`);
-      const descEl = document.querySelector(`[data-ca-desc="${tile.id}"]`);
-      const col = getCAColorClass(val);
-      if (numEl) {
-        numEl.textContent = (val >= 0 ? '+' : '') + val.toFixed(1);
-        numEl.className = 'tile-ca-number ' + col;
-      }
-      if (indEl) {
-        const pct = Math.max(2, Math.min(98, (val / 25.0) * 100));
-        indEl.style.left = pct + '%';
-      }
-      if (descEl) {
-        if      (val < state.thresholds.caLow)   descEl.textContent = 'Lean \u2014 Sub-bass Attenuated';
-        else if (val < state.thresholds.caWarn)  descEl.textContent = 'Balanced Low-End \u2714';
-        else if (val < state.thresholds.caAlert) descEl.textContent = 'Heavy Bass Dominance';
-        else                                      descEl.textContent = 'Excessive Sub-Bass Rumble!';
-      }
-    } else if (tile.type !== 'History' && tile.type !== 'RTA') {
-      // SPL / Leq number tiles
-      if (val > 0) {
-        if (val > tile.max) tile.max = val;
-        if (val < tile.min) tile.min = val;
-      }
-      const numEl  = document.querySelector(`[data-num="${tile.id}"]`);
-      const barEl  = document.querySelector(`[data-bar="${tile.id}"]`);
-      const maxEl  = document.querySelector(`[data-max="${tile.id}"]`);
-      const minEl  = document.querySelector(`[data-min="${tile.id}"]`);
-      const timeEl = document.querySelector(`[data-time="${tile.id}"]`);
-      const col = getSPLColorClass(val);
-      if (numEl) {
-        numEl.textContent = val > 0 ? val.toFixed(1) : '--.-';
-        numEl.className = 'tile-number ' + col;
-      }
-      if (barEl) {
-        const pct = Math.max(0, Math.min(100, ((val - 40.0) / 80.0) * 100.0));
-        barEl.style.width = pct + '%';
-      }
-      if (maxEl && tile.max > -Infinity) maxEl.textContent = tile.max.toFixed(1);
-      if (minEl && tile.min <  Infinity) minEl.textContent = tile.min.toFixed(1);
-      if (timeEl) timeEl.textContent = formatWindowLabel(tile.window);
-    }
-  });
-}
-
-// ---- HISTORY BUFFER ----
-let historyThrottle = 0;
-function pushHistoryPoint(las, lcs, ca) {
-  historyThrottle++;
-  if (historyThrottle % 3 !== 0) return;
-  state.history.push({ las, lcs, ca, time: Date.now() });
-  if (state.history.length > 900) state.history.shift();
-}
-
-// ---- CANVAS DRAWING ----
-function drawHistoryOnCanvas(canvas) {
-  const ctx = canvas.getContext('2d');
-  const w = canvas.width;
-  const h = canvas.height;
-
-  ctx.clearRect(0, 0, w, h);
-  ctx.fillStyle = '#1c222d';
-  ctx.fillRect(0, 0, w, h);
-
-  const minDB = 30.0, maxDB = 115.0, dbRange = maxDB - minDB;
-  ctx.strokeStyle = '#2b3342';
-  ctx.lineWidth = 1;
-  ctx.font = '9px monospace';
-  ctx.fillStyle = '#64748b';
-
-  [40, 60, 80, 85, 95, 105].forEach(db => {
-    const y = h - ((db - minDB) / dbRange) * h;
-    ctx.beginPath();
-    ctx.moveTo(35, y);
-    ctx.lineTo(w, y);
-    ctx.stroke();
-    ctx.fillText(`${db}`, 5, y + 3);
-  });
-
-  if (state.history.length < 2) return;
-
-  const pts = state.history;
-  const stepX = (w - 40) / (pts.length - 1);
-
-  function drawLine(prop, color, lw) {
-    ctx.strokeStyle = color;
-    ctx.lineWidth = lw;
-    ctx.beginPath();
-    pts.forEach((pt, i) => {
-      const x = 38 + i * stepX;
-      let val = pt[prop];
-      if (prop === 'ca') val = 40.0 + pt.ca * 2.5;
-      const y = h - ((val - minDB) / dbRange) * h;
-      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-    });
-    ctx.stroke();
-  }
-
-  drawLine('lcs', '#06b6d4', 1.5);
-  drawLine('las', '#10b981', 2.0);
-  drawLine('ca',  '#f59e0b', 1.5);
-}
-
-function drawRTAOnCanvas(canvas) {
-  const ctx = canvas.getContext('2d');
-  const w = canvas.width;
-  const h = canvas.height;
-
-  ctx.fillStyle = '#1c222d';
-  ctx.fillRect(0, 0, w, h);
-
-  const bands = state.rtaBands;
-  const numBands = 31;
-  const minDB = 25.0, maxDB = 110.0, range = maxDB - minDB;
-  const padLeft = 28, padBottom = 18;
-  const chartW = w - padLeft - 8;
-  const chartH = h - padBottom - 8;
-
-  ctx.strokeStyle = '#283141';
-  ctx.lineWidth = 1;
-  ctx.font = '8px monospace';
-  ctx.fillStyle = '#64748b';
-
-  [40, 60, 80, 100].forEach(db => {
-    const y = 8 + chartH - ((db - minDB) / range) * chartH;
-    ctx.beginPath();
-    ctx.moveTo(padLeft, y);
-    ctx.lineTo(w - 8, y);
-    ctx.stroke();
-    ctx.fillText(`${db}`, 2, y + 3);
-  });
-
-  const barW = (chartW / numBands) - 1.5;
-
-  for (let i = 0; i < numBands; i++) {
-    const dbVal = bands[i];
-    const barH  = Math.max(2, ((dbVal - minDB) / range) * chartH);
-    const x = padLeft + i * (barW + 1.5);
-    const y = 8 + chartH - barH;
-
-    let col = '#10b981';
-    if (dbVal > 85) col = '#f59e0b';
-    if (dbVal > 95) col = '#ef4444';
-    if (dbVal < 50) col = '#64748b';
-
-    ctx.fillStyle = col;
-    ctx.fillRect(x, y, barW, barH);
-
-    if (i % 3 === 0 || i === numBands - 1) {
-      ctx.fillStyle = '#8b949e';
-      ctx.fillText(RTA_LABELS[i], x - 1, h - 3);
-    }
-  }
-}
-
-// ---- RENDER LOOP (canvas tiles only) ----
-function renderGraphicsLoop() {
-  state.tiles.forEach(tile => {
-    const canvas = document.querySelector(`[data-tile-canvas="${tile.id}"]`);
-    if (!canvas) return;
-    const wrap = canvas.parentElement;
-    const w = wrap.clientWidth;
-    const h = wrap.clientHeight;
-    if (w === 0 || h === 0) return;
-    if (canvas.width !== w || canvas.height !== h) {
-      canvas.width  = w;
-      canvas.height = h;
-    }
-    if (canvas.dataset.canvasType === 'history') drawHistoryOnCanvas(canvas);
-    if (canvas.dataset.canvasType === 'rta')     drawRTAOnCanvas(canvas);
-  });
-  requestAnimationFrame(renderGraphicsLoop);
-}
-requestAnimationFrame(renderGraphicsLoop);
+function updateAddTileBtn(n) { addTileBtn.style.display = n >= grid.maxTiles ? 'none' : 'block'; }
+grid.onCountChange(updateAddTileBtn);
+updateAddTileBtn(grid.count);
+addTileBtn.addEventListener('click', () => grid.addTile({ type: 'dBA', window: 'slow' }));
 
 // ============================================================
 //  NATIVE BRIDGE CALLBACKS
@@ -558,9 +84,10 @@ window.onInitialState = function(data) {
   }
 
   if (data.thresholds && typeof data.thresholds === 'object') {
-    Object.assign(state.thresholds, data.thresholds);
-    populateThresholdInputs();
+    PonderTiles.setThresholds(data.thresholds);
+    grid.render();
   }
+  populateThresholdInputs();
 
   if (data.isCalLoaded) {
     state.isCalLoaded   = true;
@@ -596,17 +123,12 @@ window.onLogFolderSelected = function(folderPath) {
 
 // Live metrics at 30 fps
 window.onMetrics = function(m) {
-  updateTiles(m);
+  PonderTiles.ingest(m);
+  grid.update(m);
 
   // Update cal modal live reading
   document.getElementById('calCurrentLAS').textContent =
     (m.LAS > 0 ? m.LAS.toFixed(1) : '--.-') + ' dBA';
-
-  // RTA bands
-  if (m.rta && m.rta.length === 31) state.rtaBands = m.rta;
-
-  // Push history
-  pushHistoryPoint(m.LAS, m.LCS, m.CminusA);
 
   // Logger status
   const btnLog   = document.getElementById('btnToggleLogging');
@@ -652,9 +174,12 @@ document.getElementById('channelSelect').addEventListener('change', () => {
 
 // Reset stats — clears tile max/min
 document.getElementById('btnResetStats').addEventListener('click', () => {
-  state.tiles.forEach(t => { t.max = -Infinity; t.min = Infinity; });
+  grid.resetStats();
   postNative('resetStats');
 });
+
+// Capital West GitHub page (opens in the default browser)
+document.getElementById('btnOpenGitHub').addEventListener('click', () => postNative('openGitHub'));
 
 // HUD
 document.getElementById('btnOpenHUD').addEventListener('click', () => postNative('openHUD'));
@@ -763,33 +288,95 @@ function drawCalibrationCurve(points) {
   ctx.stroke();
 }
 
-// ---- THRESHOLDS ----
-function populateThresholdInputs() {
-  document.getElementById('thSplLow').value   = state.thresholds.splLow.toFixed(1);
-  document.getElementById('thSplWarn').value  = state.thresholds.splWarn.toFixed(1);
-  document.getElementById('thSplAlert').value = state.thresholds.splAlert.toFixed(1);
-  document.getElementById('thCaLow').value    = state.thresholds.caLow.toFixed(1);
-  document.getElementById('thCaWarn').value   = state.thresholds.caWarn.toFixed(1);
-  document.getElementById('thCaAlert').value  = state.thresholds.caAlert.toFixed(1);
+// ---- THRESHOLDS (color ranges) ----
+// Edits happen on a draft copy; APPLY & SAVE commits it, closing with × discards it.
+const WEIGHT_KEYS = {
+  a: { low: 'splLow', warn: 'splWarn', alert: 'splAlert', follow: null,       unit: 'dBA', name: 'A' },
+  c: { low: 'cLow',   warn: 'cWarn',   alert: 'cAlert',   follow: 'cFollowA', unit: 'dBC', name: 'C' },
+  z: { low: 'zLow',   warn: 'zWarn',   alert: 'zAlert',   follow: 'zFollowA', unit: 'dBZ', name: 'Z' }
+};
+let threshDraft = Object.assign({}, thresholds);
+let activeWeight = 'a';
+
+function numOr(id, fallback) {
+  const v = parseFloat(document.getElementById(id).value);
+  return isNaN(v) ? fallback : v;
 }
 
+// Copy the visible A/C/Z inputs back into the draft
+function stashWeightInputs() {
+  const k = WEIGHT_KEYS[activeWeight];
+  threshDraft[k.low]   = numOr('thWLow',   threshDraft[k.low]);
+  threshDraft[k.warn]  = numOr('thWWarn',  threshDraft[k.warn]);
+  threshDraft[k.alert] = numOr('thWAlert', threshDraft[k.alert]);
+  if (k.follow) threshDraft[k.follow] = document.getElementById('chkFollowA').checked;
+}
+
+function showWeight(w) {
+  activeWeight = w;
+  const k = WEIGHT_KEYS[w];
+  document.querySelectorAll('.weight-tab').forEach(b => b.classList.toggle('active', b.dataset.weight === w));
+  document.getElementById('thWLow').value   = threshDraft[k.low].toFixed(1);
+  document.getElementById('thWWarn').value  = threshDraft[k.warn].toFixed(1);
+  document.getElementById('thWAlert').value = threshDraft[k.alert].toFixed(1);
+  document.querySelectorAll('.weight-unit').forEach(u => { u.textContent = k.unit; });
+
+  const followRow = document.getElementById('followRow');
+  followRow.style.display = k.follow ? 'flex' : 'none';
+  const following = !!(k.follow && threshDraft[k.follow]);
+  if (k.follow) {
+    document.getElementById('chkFollowA').checked = following;
+    document.getElementById('followWeightName').textContent = k.name;
+  }
+  const fields = document.getElementById('weightZoneFields');
+  fields.classList.toggle('zones-disabled', following);
+  fields.querySelectorAll('input').forEach(inp => { inp.disabled = following; });
+}
+
+function populateThresholdInputs() {
+  threshDraft = Object.assign({}, thresholds);
+  showWeight(activeWeight);
+  document.getElementById('thCaLow').value   = threshDraft.caLow.toFixed(1);
+  document.getElementById('thCaWarn').value  = threshDraft.caWarn.toFixed(1);
+  document.getElementById('thCaAlert').value = threshDraft.caAlert.toFixed(1);
+  document.getElementById('threshPresetSelect').value = 'custom';
+}
+
+document.getElementById('btnOpenThresholds').addEventListener('click', populateThresholdInputs);
+
+document.querySelectorAll('.weight-tab').forEach(btn => {
+  btn.addEventListener('click', () => { stashWeightInputs(); showWeight(btn.dataset.weight); });
+});
+document.getElementById('chkFollowA').addEventListener('change', () => {
+  stashWeightInputs();
+  showWeight(activeWeight);
+});
+
+const THRESH_PRESETS = {
+  foh:    { splLow: 65, splWarn: 85, splAlert: 98,  caLow: 4, caWarn: 12, caAlert: 18 },
+  osha:   { splLow: 60, splWarn: 80, splAlert: 85,  caLow: 3, caWarn: 10, caAlert: 15 },
+  studio: { splLow: 55, splWarn: 75, splAlert: 85,  caLow: 3, caWarn: 8,  caAlert: 14 },
+  club:   { splLow: 70, splWarn: 95, splAlert: 102, caLow: 6, caWarn: 14, caAlert: 20 }
+};
 document.getElementById('threshPresetSelect').addEventListener('change', () => {
-  const p = document.getElementById('threshPresetSelect').value;
-  if      (p === 'foh')    { state.thresholds.splLow=65; state.thresholds.splWarn=85; state.thresholds.splAlert=98; state.thresholds.caLow=4; state.thresholds.caWarn=12; state.thresholds.caAlert=18; }
-  else if (p === 'osha')   { state.thresholds.splLow=60; state.thresholds.splWarn=80; state.thresholds.splAlert=85; state.thresholds.caLow=3; state.thresholds.caWarn=10; state.thresholds.caAlert=15; }
-  else if (p === 'studio') { state.thresholds.splLow=55; state.thresholds.splWarn=75; state.thresholds.splAlert=85; state.thresholds.caLow=3; state.thresholds.caWarn=8;  state.thresholds.caAlert=14; }
-  else if (p === 'club')   { state.thresholds.splLow=70; state.thresholds.splWarn=95; state.thresholds.splAlert=102; state.thresholds.caLow=6; state.thresholds.caWarn=14; state.thresholds.caAlert=20; }
-  populateThresholdInputs();
+  const preset = THRESH_PRESETS[document.getElementById('threshPresetSelect').value];
+  if (!preset) return;
+  stashWeightInputs();
+  Object.assign(threshDraft, preset);
+  showWeight(activeWeight);
+  document.getElementById('thCaLow').value   = threshDraft.caLow.toFixed(1);
+  document.getElementById('thCaWarn').value  = threshDraft.caWarn.toFixed(1);
+  document.getElementById('thCaAlert').value = threshDraft.caAlert.toFixed(1);
 });
 
 document.getElementById('btnSaveThresholds').addEventListener('click', () => {
-  state.thresholds.splLow   = parseFloat(document.getElementById('thSplLow').value)   || 60.0;
-  state.thresholds.splWarn  = parseFloat(document.getElementById('thSplWarn').value)  || 85.0;
-  state.thresholds.splAlert = parseFloat(document.getElementById('thSplAlert').value) || 95.0;
-  state.thresholds.caLow    = parseFloat(document.getElementById('thCaLow').value)    || 4.0;
-  state.thresholds.caWarn   = parseFloat(document.getElementById('thCaWarn').value)   || 12.0;
-  state.thresholds.caAlert  = parseFloat(document.getElementById('thCaAlert').value)  || 18.0;
-  postNative('saveThresholds', { thresholds: state.thresholds });
+  stashWeightInputs();
+  threshDraft.caLow   = numOr('thCaLow',   threshDraft.caLow);
+  threshDraft.caWarn  = numOr('thCaWarn',  threshDraft.caWarn);
+  threshDraft.caAlert = numOr('thCaAlert', threshDraft.caAlert);
+  PonderTiles.setThresholds(threshDraft);
+  grid.render();   // refresh C−A zone labels
+  postNative('saveThresholds', { thresholds: Object.assign({}, thresholds) });
 });
 
 // ---- SCHEDULE MANAGER ----

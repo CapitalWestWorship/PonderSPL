@@ -28,7 +28,7 @@ static AppDelegate *gSharedDelegate = nil;
     [NSApp setMainMenu:menubar];
 
     NSMenu *appMenu = [[NSMenu alloc] init];
-    NSString *appName = @"Ponder SPL";
+    NSString *appName = @"PonderSPL";
     NSString *quitTitle = [@"Quit " stringByAppendingString:appName];
     NSMenuItem *quitMenuItem = [[NSMenuItem alloc] initWithTitle:quitTitle
                                                           action:@selector(terminate:)
@@ -44,10 +44,26 @@ static AppDelegate *gSharedDelegate = nil;
     [windowMenu addItem:[[NSMenuItem alloc] initWithTitle:@"Zoom" action:@selector(performZoom:) keyEquivalent:@""]];
     [windowMenuItem setSubmenu:windowMenu];
 
+    // Help menu
+    NSMenuItem *helpMenuItem = [[NSMenuItem alloc] init];
+    [menubar addItem:helpMenuItem];
+    NSMenu *helpMenu = [[NSMenu alloc] initWithTitle:@"Help"];
+    NSMenuItem *githubItem = [[NSMenuItem alloc] initWithTitle:@"PonderSPL on GitHub (Capital West)"
+                                                        action:@selector(openGitHub:)
+                                                 keyEquivalent:@""];
+    githubItem.target = self;
+    [helpMenu addItem:githubItem];
+    [helpMenuItem setSubmenu:helpMenu];
+    [NSApp setHelpMenu:helpMenu];
+
     mainWindowController = [[MainWindowController alloc] init];
     [mainWindowController showWindow:nil];
     [mainWindowController restoreInterfaceState];
     [NSApp activateIgnoringOtherApps:YES];
+}
+
+- (void)openGitHub:(id)sender {
+    [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:kPonderGitHubURL]];
 }
 
 - (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication *)sender {

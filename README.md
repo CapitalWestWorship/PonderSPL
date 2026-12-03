@@ -1,6 +1,6 @@
-# Ponder SPL — Acoustic & Sound Pressure Analyzer
+# PonderSPL — Acoustic & Sound Pressure Analyzer
 
-**Ponder SPL** *(v2.1.1)* is a standalone acoustic measurement app for macOS. It ships as a single universal `.app` that runs natively on both **Apple Silicon** and **Intel** Macs, with no external dependencies.
+**PonderSPL** *(v2.2.0)* is a standalone acoustic measurement app for macOS. It ships as a single universal `.app` that runs natively on both **Apple Silicon** and **Intel** Macs, with no external dependencies.
 
 The name comes from the Latin *pondera*, "to weigh": the app weighs sound. It implements the IEC 61672-1 frequency weightings (L<sub>A</sub>, L<sub>C</sub>, L<sub>Z</sub>), and adds tools for live sound mixing (FOH): C − A bass monitoring, a time window you can set for each tile, and scheduled logging.
 
@@ -12,8 +12,10 @@ The name comes from the Latin *pondera*, "to weigh": the app weighs sound. It im
    - A separate window you can park on an external monitor above the mixing console.
    - **Always on Top** pin: float over other apps, or behave as a normal window.
    - 1–6 modular tiles, each with its own metric and time window.
-2. **Modular hero tiles with independent time windows**
-   - Any metric (L<sub>A</sub>, L<sub>C</sub>, L<sub>Z</sub>, C − A, L<sub>Cpk</sub>) with any speed or Leq window: **Slow, Fast, 1s, 5s, 10s, 30s, 1m, 5m, 10m, 15m, Total**.
+2. **Modular tiles with independent time windows** (identical in the main window and the HUD)
+   - Tile types: L<sub>A</sub>, L<sub>C</sub>, L<sub>Z</sub>, C − A, L<sub>Cpk</sub> peak, Leq, SPL History and 1/3-octave RTA.
+   - Time weightings: **Fast (125 ms), Slow (1000 ms), Slow (2000 ms)**, plus Leq **1s, 5s, 10s, 30s, 1m, 5m, 10m, 15m, Total**. C − A offers all of them.
+   - **Color ranges per weighting** (gear button): separate A / C / Z ranges, or let C and Z *follow A* so they are colored by the A-weighted level of the same sound.
 3. **Scheduled logging**
    - Unattended sessions (e.g. *"Sunday Morning Service"*, *"Friday Youth Night"*, *"Overnight Noise Compliance"*).
    - Recurrence: **Weekly** (select days), **One-off** (specific date) or **Daily**.
@@ -29,7 +31,7 @@ The name comes from the Latin *pondera*, "to weigh": the app weighs sound. It im
 
 ## Installing
 
-1. Open `PonderSPL_v2.1.1.dmg`.
+1. Open `PonderSPL_v2.2.0.dmg`.
 2. Drag **PonderSPL** onto the **Applications** shortcut.
 3. The first time you open it, **right-click the app → Open**. The app is ad-hoc signed rather than notarized, so macOS Gatekeeper warns about it. You can also click **Open Anyway** in System Settings → Privacy & Security.
 4. Click **OK** when macOS asks for microphone access.
@@ -59,7 +61,8 @@ This compiles arm64 and x86_64 binaries, merges them into a universal binary, as
 | `src/Audio/` | Core Audio device selection and capture |
 | `src/Logging/` | CSV/TXT logger and the event scheduler |
 | `src/UI/` | App delegate and the main/HUD window controllers (WebKit hosts) |
-| `ui/` | HTML/CSS/JS interface for the main window (`index.html`) and HUD (`hud.html`) |
-| `resources/` | `Info.plist` and app icon |
+| `ui/` | HTML/CSS/JS interface: main window (`index.html`), HUD (`hud.html`), shared tile system (`tiles.js`) |
+| `resources/` | `Info.plist`, app icon, and `fonts/` (Figtree, SIL Open Font License; used only at build time) |
+| `scripts/make_brand.m` | Regenerates `ui/logo.svg` and the app icon from Figtree Black: `clang -fobjc-arc -framework Cocoa -framework CoreText scripts/make_brand.m -o build/make_brand && build/make_brand` |
 | `scripts/build.sh` | Build + DMG script |
-| `archive/` | Earlier builds (ProSPLMeter v1, Pondera SPL v2.0, Ponder SPL v2.1 original DMG) |
+| `brand/` | Logo (SVG for light and dark backgrounds) and 1024 px icon |

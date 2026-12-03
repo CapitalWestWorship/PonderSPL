@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Ponder SPL</title>
+  <title>PonderSPL</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -11,13 +11,8 @@
     <!-- Top Bar -->
     <header class="top-bar">
       <div class="brand">
-        <div class="brand-icon">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M12 2v20M17 5v14M7 9v6M22 8v8M2 11v2"/>
-          </svg>
-        </div>
         <div class="brand-info">
-          <h1>PONDER <span>SPL</span></h1>
+          <h1 class="wordmark"><img class="logo-img" src="logo.svg" alt="PonderSPL"></h1>
           <span class="subtext">IEC 61672-1 CLASS 1 ACOUSTIC SPEC</span>
         </div>
       </div>
@@ -107,6 +102,10 @@
         <button id="btnOpenLogFolder" class="footer-btn">Reveal Logs in Finder</button>
         <button id="btnConfigureLogger" class="footer-btn">Logger Settings</button>
         <button id="btnResetStats" class="footer-btn">Reset Stats</button>
+        <button id="btnOpenGitHub" class="footer-btn footer-github" title="Open Capital West on GitHub in your browser">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+          Capital West on GitHub
+        </button>
       </div>
     </footer>
   </div>
@@ -300,46 +299,66 @@
             <option value="custom" selected>Custom Configuration</option>
           </select>
         </div>
+        <p class="cal-guide" style="margin-top:-8px">Presets set the A-weight and C &minus; A ranges.</p>
 
         <div class="thresh-card">
           <h4>SOUND PRESSURE LEVEL (SPL) COLOR ZONES</h4>
-          <div class="color-zone-row zone-gray">
-            <div class="color-chip chip-gray"></div>
-            <div class="zone-details">
-              <span class="zone-name">GRAY (TOO LOW / AMBIENT)</span>
-              <span class="zone-rule">Levels below</span>
-            </div>
-            <input type="number" id="thSplLow" class="thresh-input" step="0.5" value="60.0">
-            <span class="unit">dB</span>
+          <div class="weight-tabs" id="weightTabs">
+            <button class="weight-tab active" data-weight="a">A-WEIGHT</button>
+            <button class="weight-tab" data-weight="c">C-WEIGHT</button>
+            <button class="weight-tab" data-weight="z">Z-WEIGHT</button>
           </div>
 
-          <div class="color-zone-row zone-green">
-            <div class="color-chip chip-green"></div>
+          <div class="follow-row" id="followRow" style="display:none">
+            <label class="toggle-switch">
+              <input type="checkbox" id="chkFollowA" checked>
+              <span class="slider"></span>
+            </label>
             <div class="zone-details">
-              <span class="zone-name">GREEN (GOOD / TARGET)</span>
-              <span class="zone-rule">From Low up to</span>
+              <span class="zone-name">FOLLOW A-WEIGHTING</span>
+              <span class="zone-rule" id="followHint">Color <b id="followWeightName">C</b> tiles by the A-weighted level of the same sound, so they change color exactly when A does. Turn off to set separate ranges below.</span>
             </div>
-            <input type="number" id="thSplWarn" class="thresh-input" step="0.5" value="85.0">
-            <span class="unit">dB</span>
           </div>
 
-          <div class="color-zone-row zone-yellow">
-            <div class="color-chip chip-yellow"></div>
-            <div class="zone-details">
-              <span class="zone-name">YELLOW (WARNING / MONITOR)</span>
-              <span class="zone-rule">From Good up to</span>
+          <div id="weightZoneFields">
+            <div class="color-zone-row zone-gray">
+              <div class="color-chip chip-gray"></div>
+              <div class="zone-details">
+                <span class="zone-name">GRAY (TOO LOW / AMBIENT)</span>
+                <span class="zone-rule">Levels below</span>
+              </div>
+              <input type="number" id="thWLow" class="thresh-input" step="0.5" value="60.0">
+              <span class="unit weight-unit">dBA</span>
             </div>
-            <input type="number" id="thSplAlert" class="thresh-input" step="0.5" value="95.0">
-            <span class="unit">dB</span>
-          </div>
 
-          <div class="color-zone-row zone-red">
-            <div class="color-chip chip-red"></div>
-            <div class="zone-details">
-              <span class="zone-name">RED (VERY HIGH LEVEL / ALERT)</span>
-              <span class="zone-rule">Levels at or exceeding Warning</span>
+            <div class="color-zone-row zone-green">
+              <div class="color-chip chip-green"></div>
+              <div class="zone-details">
+                <span class="zone-name">GREEN (GOOD / TARGET)</span>
+                <span class="zone-rule">From Gray limit up to</span>
+              </div>
+              <input type="number" id="thWWarn" class="thresh-input" step="0.5" value="85.0">
+              <span class="unit weight-unit">dBA</span>
             </div>
-            <span class="red-bound">&ge; Alert Limit</span>
+
+            <div class="color-zone-row zone-yellow">
+              <div class="color-chip chip-yellow"></div>
+              <div class="zone-details">
+                <span class="zone-name">YELLOW (WARNING / MONITOR)</span>
+                <span class="zone-rule">From Green limit up to</span>
+              </div>
+              <input type="number" id="thWAlert" class="thresh-input" step="0.5" value="95.0">
+              <span class="unit weight-unit">dBA</span>
+            </div>
+
+            <div class="color-zone-row zone-red">
+              <div class="color-chip chip-red"></div>
+              <div class="zone-details">
+                <span class="zone-name">RED (VERY HIGH LEVEL / ALERT)</span>
+                <span class="zone-rule">Levels at or above the Yellow limit</span>
+              </div>
+              <span class="red-bound">&ge; Alert Limit</span>
+            </div>
           </div>
         </div>
 
@@ -379,7 +398,7 @@
             <div class="color-chip chip-red"></div>
             <div class="zone-details">
               <span class="zone-name">RED (EXCESSIVE SUB-BASS)</span>
-              <span class="zone-rule">&ge; 18.0 dB (Rumble limit)</span>
+              <span class="zone-rule">At or above the Yellow limit (rumble)</span>
             </div>
             <span class="red-bound">&ge; Alert Limit</span>
           </div>
@@ -442,6 +461,7 @@
     </div>
   </div>
 
+  <script src="tiles.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

@@ -1,0 +1,6 @@
+# macOS clutter
+.DS_Store
+
+# Build output (recreate with ./scripts/build.sh)
+build/
+*.app/

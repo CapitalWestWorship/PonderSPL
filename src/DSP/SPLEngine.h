@@ -14,18 +14,21 @@ struct SPLMetrics {
     // A-Weighting (dBA)
     double LAF = 0.0;
     double LAS = 0.0;
+    double LAS2 = 0.0;   // 2000 ms exponential time weighting
     double LAmax = 0.0;
     double LAmin = 150.0;
 
     // C-Weighting (dBC)
     double LCF = 0.0;
     double LCS = 0.0;
+    double LCS2 = 0.0;
     double LCmax = 0.0;
     double LCpeak = 0.0;
 
     // Z-Weighting (dBZ)
     double LZF = 0.0;
     double LZS = 0.0;
+    double LZS2 = 0.0;
     double LZmax = 0.0;
     double LZpeak = 0.0;
 
@@ -124,6 +127,7 @@ private:
 
     double alphaFast = 0.0;
     double alphaSlow = 0.0;
+    double alphaSlow2 = 0.0; // 2000 ms
 
     double powerAFast = 1e-12;
     double powerASlow = 1e-12;
@@ -131,6 +135,9 @@ private:
     double powerCSlow = 1e-12;
     double powerZFast = 1e-12;
     double powerZSlow = 1e-12;
+    double powerASlow2 = 1e-12;
+    double powerCSlow2 = 1e-12;
+    double powerZSlow2 = 1e-12;
 
     double peakC = 0.0;
     double peakZ = 0.0;

@@ -45,6 +45,7 @@ void SPLEngine::updateFilterCoefficients() {
 
     alphaFast = 1.0 - std::exp(-1.0 / (sampleRate * 0.125));
     alphaSlow = 1.0 - std::exp(-1.0 / (sampleRate * 1.000));
+    alphaSlow2 = 1.0 - std::exp(-1.0 / (sampleRate * 2.000));
 
     sliceTargetSamples = (uint64_t)(sampleRate * 0.100); // 100ms
     if (sliceTargetSamples < 1) sliceTargetSamples = 1;
@@ -159,6 +160,10 @@ void SPLEngine::processAudioInterleaved(const float* buffer, UInt32 numFrames, U
 
         powerZFast = alphaFast * xZ2 + (1.0 - alphaFast) * powerZFast;
         powerZSlow = alphaSlow * xZ2 + (1.0 - alphaSlow) * powerZSlow;
+
+        powerASlow2 = alphaSlow2 * xA2 + (1.0 - alphaSlow2) * powerASlow2;
+        powerCSlow2 = alphaSlow2 * xC2 + (1.0 - alphaSlow2) * powerCSlow2;
+        powerZSlow2 = alphaSlow2 * xZ2 + (1.0 - alphaSlow2) * powerZSlow2;
 
         double absC = std::abs((double)xC);
         double absZ = std::abs((double)xZ);
@@ -305,6 +310,10 @@ SPLMetrics SPLEngine::getMetrics() {
 
     m.LZF = 10.0 * std::log10(std::max(powerZFast, 1e-14)) + calibrationOffset;
     m.LZS = 10.0 * std::log10(std::max(powerZSlow, 1e-14)) + calibrationOffset;
+
+    m.LAS2 = 10.0 * std::log10(std::max(powerASlow2, 1e-14)) + calibrationOffset;
+    m.LCS2 = 10.0 * std::log10(std::max(powerCSlow2, 1e-14)) + calibrationOffset;
+    m.LZS2 = 10.0 * std::log10(std::max(powerZSlow2, 1e-14)) + calibrationOffset;
 
     m.CminusA = m.LCS - m.LAS;
     m.CminusA_Fast = m.LCF - m.LAF;
