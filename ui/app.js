@@ -178,7 +178,7 @@ document.getElementById('btnResetStats').addEventListener('click', () => {
   postNative('resetStats');
 });
 
-// Capital West GitHub page (opens in the default browser)
+// Latest PonderSPL release on GitHub (opens in the default browser)
 document.getElementById('btnOpenGitHub').addEventListener('click', () => postNative('openGitHub'));
 
 // HUD

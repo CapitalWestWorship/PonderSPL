@@ -48,7 +48,7 @@ static AppDelegate *gSharedDelegate = nil;
     NSMenuItem *helpMenuItem = [[NSMenuItem alloc] init];
     [menubar addItem:helpMenuItem];
     NSMenu *helpMenu = [[NSMenu alloc] initWithTitle:@"Help"];
-    NSMenuItem *githubItem = [[NSMenuItem alloc] initWithTitle:@"PonderSPL on GitHub (Capital West)"
+    NSMenuItem *githubItem = [[NSMenuItem alloc] initWithTitle:@"PonderSPL Latest Release on GitHub"
                                                         action:@selector(openGitHub:)
                                                  keyEquivalent:@""];
     githubItem.target = self;
